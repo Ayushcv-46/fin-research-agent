@@ -37,6 +37,8 @@ class GraphState(TypedDict, total=False):
     current_query: str
     retrieved_chunks: list
     retry_count: int
+    previous_queries: list[str]
+    retrieval_status: str
     confidence_label: str
     confidence_reasoning: str
     report_draft: dict
@@ -46,6 +48,14 @@ class GraphState(TypedDict, total=False):
     fundamentals: dict
     filing_text: str
     judge_mode: str
+    allow_judge_fallback: bool
+    requested_judge_mode: str
+    actual_judge_backend: str
+    actual_model: str | None
+    evaluation_status: str
+    inference_latency_ms: float | None
+    fallback_reason: str | None
+    evaluation_error: str | None
     retrieval_mode: str
     search_mode: str
     filing_id: str
