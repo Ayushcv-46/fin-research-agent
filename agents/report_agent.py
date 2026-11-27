@@ -1,3 +1,6 @@
+import html
+
+
 def report_agent_node(state: dict) -> dict:
     price_data = state.get("price_data") or {}
     fundamentals = state.get("fundamentals") or {}
@@ -11,8 +14,8 @@ def report_agent_node(state: dict) -> dict:
     summary = report_draft.get("summary") or "No clear takeaway could be generated from the available evidence."
 
     sources = "\n".join(
-        f"<li><strong>{chunk.get('section', 'Unknown section')}</strong> — "
-        f"{chunk.get('text', '')[:700]}{'…' if len(chunk.get('text', '')) > 700 else ''}</li>"
+        f"<li><strong>{html.escape(str(chunk.get('section', 'Unknown section')))}</strong> — "
+        f"{html.escape(str(chunk.get('text', ''))[:700])}{'…' if len(str(chunk.get('text', ''))) > 700 else ''}</li>"
         for chunk in retrieved_chunks
     ) or "<li>No filing passages were retrieved for this question.</li>"
 
@@ -49,7 +52,11 @@ def report_agent_node(state: dict) -> dict:
 """
 
 
-    warnings = state.get("data_warnings") or []
+    warnings = list(state.get("data_warnings") or [])
+    if state.get("retrieval_status") == "insufficient":
+        warnings.append(
+            "Filing evidence remained insufficient after bounded retrieval retries; interpret conclusions cautiously."
+        )
     if warnings:
         report += "\n## Data availability\n" + "\n".join(f"- {warning}" for warning in warnings)
     report += "\n> Educational information only. This is not personalized financial advice or a buy/sell recommendation. Check important details against the linked filing.\n"

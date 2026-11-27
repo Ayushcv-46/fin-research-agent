@@ -1,3 +1,4 @@
+import re
 from pydantic import BaseModel, Field
 from agents.prompts.analyst_prompt import build_analyst_prompt
 from agents.data_agent import GraphState  # shared state schema
@@ -51,4 +52,29 @@ Please output ONLY a valid JSON object matching the following structure exactly.
     full_prompt = prompt + json_instructions
 
     draft = invoke_json(llm, full_prompt, ReportDraft)
-    return {"report_draft": draft.model_dump()}
+    valid_sections = {c.get("section") for c in chunks if isinstance(c, dict) and c.get("section")}
+    verified_citations = [sec for sec in draft.citations if sec in valid_sections]
+    dropped = [sec for sec in draft.citations if sec not in valid_sections]
+
+    def _clean_inline_citations(points: list[str]) -> list[str]:
+        cleaned_points = []
+        for pt in points:
+            def _repl(match):
+                sec = match.group(1).strip()
+                if sec in valid_sections:
+                    return match.group(0)
+                if sec not in dropped:
+                    dropped.append(sec)
+                return "(Unverified citation removed)"
+            cleaned_points.append(re.sub(r"\(Section:\s*([^)]+)\)", _repl, pt))
+        return cleaned_points
+
+    draft_dict = draft.model_dump()
+    draft_dict["bull_points"] = _clean_inline_citations(draft_dict.get("bull_points", []))
+    draft_dict["bear_points"] = _clean_inline_citations(draft_dict.get("bear_points", []))
+    draft_dict["citations"] = verified_citations
+    if dropped:
+        warnings = list(state.get("data_warnings") or [])
+        warnings.append(f"Removed unverified section citations not present in retrieved chunks: {dropped}")
+        return {"report_draft": draft_dict, "data_warnings": warnings}
+    return {"report_draft": draft_dict}
