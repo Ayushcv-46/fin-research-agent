@@ -59,9 +59,62 @@ def test_invalid_judge_mode_returns_422_stream():
 
 
 def test_finetuned_judge_reports_missing_optional_runtime():
-    response = client.post("/report", json={"ticker": "AAPL", "question": "outlook", "judge_mode": "finetuned"})
-    assert response.status_code == 422
-    assert "CUDA/Unsloth" in response.json()["detail"]
+    cap = {"available": False, "backend": None, "model": "finetune/full_adapter_v1", "base_model": None, "reason": "No NVIDIA CUDA GPU detected."}
+    with patch("app.main.detect_finetuned_capabilities", return_value=cap):
+        post_resp = client.post("/report", json={"ticker": "AAPL", "question": "outlook", "judge_mode": "finetuned"})
+        stream_resp = client.get("/report/stream?ticker=AAPL&question=outlook&judge_mode=finetuned")
+    assert post_resp.status_code == 422
+    assert stream_resp.status_code == 422
+    assert "CUDA" in post_resp.json()["detail"]
+    assert "CUDA" in stream_resp.json()["detail"]
+
+
+def test_judge_capabilities_endpoint():
+    cap = {"available": False, "backend": None, "model": "finetune/full_adapter_v1", "base_model": None, "reason": "No CUDA"}
+    with patch("app.main.detect_finetuned_capabilities", return_value=cap):
+        resp = client.get("/judge/capabilities")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["api"]["available"] is True
+    assert data["finetuned"]["available"] is False
+
+
+def test_finetuned_mode_sync_and_stream_consistent_when_available():
+    cap = {"available": True, "backend": "finetuned_remote", "model": "qwen-judge", "base_model": None, "reason": None}
+    node_output = {
+        "final_report": "Final report",
+        "judge_score": {"grounding": 8, "completeness": 8, "clarity": 8, "overall": 8, "flagged_issues": []},
+        "requested_judge_mode": "finetuned",
+        "actual_judge_backend": "finetuned_remote",
+        "actual_model": "qwen-judge",
+        "evaluation_status": "success",
+        "inference_latency_ms": 120.5,
+        "fallback_reason": None,
+        "evaluation_error": None,
+    }
+    with patch("app.main.detect_finetuned_capabilities", return_value=cap), \
+         patch("app.main.GRAPH.invoke", return_value={"ticker": "AAPL", "question": "outlook", "judge_mode": "finetuned", **node_output}), \
+         patch("app.main.GRAPH.stream", return_value=[{"judge": node_output}]), \
+         patch("app.main.save_report"):
+        post_resp = client.post("/report", json={"ticker": "AAPL", "question": "outlook", "judge_mode": "finetuned"})
+        stream_resp = client.get("/report/stream?ticker=AAPL&question=outlook&judge_mode=finetuned")
+
+    assert post_resp.status_code == 200
+    assert stream_resp.status_code == 200
+    post_data = post_resp.json()
+    assert post_data["actual_judge_backend"] == "finetuned_remote"
+    assert post_data["evaluation_status"] == "success"
+    assert '"actual_judge_backend": "finetuned_remote"' in stream_resp.text
+
+
+def test_frontend_exposes_judge_mode_selector():
+    with open("frontend/index.html", "r", encoding="utf-8") as f:
+        html = f.read()
+    with open("frontend/app.js", "r", encoding="utf-8") as f:
+        js = f.read()
+    assert 'id="judge-mode"' in html
+    assert 'id="allow-judge-fallback"' in html
+    assert 'judge_mode: "api"' not in js
 
 
 def test_empty_question_returns_422():
