@@ -1,0 +1,82 @@
+{
+  "metadata": {
+    "description": "Reviewed offline evaluation dataset for Phase 5 retrieval and chunking benchmarks.",
+    "num_queries": 12,
+    "sections": ["Item 1.", "Item 1A.", "Item 7.", "Item 8."]
+  },
+  "corpus_text": "Table of Contents\nItem 1. Business ... 4\nItem 1A. Risk Factors ... 10\nItem 7. Management's Discussion and Analysis ... 22\nItem 8. Financial Statements ... 40\n\nItem 1. Business\nApex Cloud Corp develops enterprise observability software, distributed tracing tools, and managed Kubernetes security platforms for global financial institutions and healthcare providers. Our flagship platform, ApexWatch, processes over 40 trillion telemetry events daily across multi-cloud environments. We distribute our software primarily through a direct enterprise sales force and cloud marketplace partnerships with AWS and Azure.\n\nOur research and development organization employs 1,850 engineers across Seattle, Bengaluru, and Dublin, focusing on low-overhead eBPF kernel collectors and automated anomaly detection.\n\nItem 1A. Risk Factors\nWe depend on third-party public cloud infrastructure providers, primarily AWS and Google Cloud, to host ApexWatch; any prolonged regional outage or significant price increase could materially harm our gross margins and customer retention.\n\nInternational operations accounted for 38% of total revenue in fiscal 2025, exposing us to foreign currency exchange fluctuations, particularly in EUR and GBP, as well as evolving data-residency regulations under GDPR.\n\nCybersecurity incidents or unauthorized access to customer telemetry data could result in regulatory fines, reputational damage, and loss of enterprise contracts.\n\nItem 7. Management's Discussion and Analysis of Financial Condition and Results of Operations\nTotal revenue increased 24% year-over-year to $1,420 million in fiscal 2025, compared to $1,145 million in fiscal 2024, driven by net dollar retention of 118% and enterprise customer additions.\n\nSubscription Revenue | FY2025 | FY2024\nEnterprise Tier | $1,080M | $850M\nGrowth Tier | $340M | $295M\nGross Margin | 79.4% | 77.1%\n\nOperating expenses rose 14% to $980 million due to expanded sales headcount and GPU cluster investments for AI-assisted root-cause analysis. Free cash flow reached $310 million, representing a 21.8% free cash flow margin.\n\nItem 8. Financial Statements and Supplementary Data\nAs of December 31, 2025, cash, cash equivalents, and marketable securities totaled $890 million, with $250 million in convertible senior notes due 2029 at a 1.75% coupon.\n\nBasic and diluted net income per share was $1.42 and $1.38, respectively, on 145 million diluted weighted-average shares. Goodwill stood at $412 million following the acquisition of TraceFlow Labs in Q2 2025.",
+  "queries": [
+    {
+      "id": "q1",
+      "question": "What products does Apex Cloud Corp sell and how does it distribute them?",
+      "expected_sections": ["Item 1."],
+      "expected_evidence": ["ApexWatch", "direct enterprise sales force"]
+    },
+    {
+      "id": "q2",
+      "question": "How many engineers work in research and development and what do they build?",
+      "expected_sections": ["Item 1."],
+      "expected_evidence": ["1,850 engineers", "eBPF kernel collectors"]
+    },
+    {
+      "id": "q3",
+      "question": "What cloud infrastructure dependency risks face the business?",
+      "expected_sections": ["Item 1A."],
+      "expected_evidence": ["AWS and Google Cloud", "regional outage"]
+    },
+    {
+      "id": "q4",
+      "question": "What percentage of revenue comes from international operations and what currency risks apply?",
+      "expected_sections": ["Item 1A."],
+      "expected_evidence": ["38% of total revenue", "EUR and GBP"]
+    },
+    {
+      "id": "q5",
+      "question": "What cybersecurity and data-protection risks are disclosed?",
+      "expected_sections": ["Item 1A."],
+      "expected_evidence": ["unauthorized access", "regulatory fines"]
+    },
+    {
+      "id": "q6",
+      "question": "How much did total revenue grow in fiscal 2025 and what drove it?",
+      "expected_sections": ["Item 7."],
+      "expected_evidence": ["$1,420 million", "118%"]
+    },
+    {
+      "id": "q7",
+      "question": "What was Enterprise Tier subscription revenue and gross margin in FY2025?",
+      "expected_sections": ["Item 7."],
+      "expected_evidence": ["$1,080M", "79.4%"]
+    },
+    {
+      "id": "q8",
+      "question": "What were operating expenses and free cash flow margin in fiscal 2025?",
+      "expected_sections": ["Item 7."],
+      "expected_evidence": ["$980 million", "21.8%"]
+    },
+    {
+      "id": "q9",
+      "question": "How much cash and convertible senior notes did the company hold at year-end?",
+      "expected_sections": ["Item 8."],
+      "expected_evidence": ["$890 million", "$250 million"]
+    },
+    {
+      "id": "q10",
+      "question": "What was diluted EPS and goodwill after the TraceFlow Labs acquisition?",
+      "expected_sections": ["Item 8."],
+      "expected_evidence": ["$1.38", "$412 million"]
+    },
+    {
+      "id": "q11",
+      "question": "How does GDPR affect international operations?",
+      "expected_sections": ["Item 1A."],
+      "expected_evidence": ["GDPR", "data-residency"]
+    },
+    {
+      "id": "q12",
+      "question": "What was the Growth Tier subscription revenue in FY2024?",
+      "expected_sections": ["Item 7."],
+      "expected_evidence": ["$295M"]
+    }
+  ]
+}

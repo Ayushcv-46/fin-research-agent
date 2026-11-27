@@ -1,0 +1,91 @@
+{
+  "created_at": "2026-11-27T12:30:27.506445+00:00",
+  "dataset": {
+    "description": "Reviewed offline evaluation dataset for Phase 5 retrieval and chunking benchmarks.",
+    "num_queries": 12,
+    "sections": [
+      "Item 1.",
+      "Item 1A.",
+      "Item 7.",
+      "Item 8."
+    ]
+  },
+  "chunking": {
+    "num_chunks": 4,
+    "max_token_count": 144,
+    "table_chunks": 1
+  },
+  "cold_vs_warm": {
+    "cold_chunk_embed_ingest_ms": 274.93,
+    "first_hybrid_query_ms": 33.09,
+    "warm_hybrid_avg_ms": 28.12
+  },
+  "retrieval_comparison": {
+    "dense": {
+      "queries": 12,
+      "section_recall_at_5": 1.0,
+      "evidence_recall_at_5": 1.0,
+      "mrr": 0.958,
+      "avg_ms": 29.91,
+      "p95_ms": 89.95
+    },
+    "bm25": {
+      "queries": 12,
+      "section_recall_at_5": 1.0,
+      "evidence_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "avg_ms": 6.72,
+      "p95_ms": 7.83
+    },
+    "hybrid": {
+      "queries": 12,
+      "section_recall_at_5": 1.0,
+      "evidence_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "avg_ms": 28.12,
+      "p95_ms": 31.26
+    }
+  },
+  "finetune_leakage_and_val": {
+    "train_rows": 162,
+    "val_rows": 29,
+    "exact_input_overlap": 0,
+    "prefix_300_overlap": 1,
+    "val_schema_valid_rate": 1.0,
+    "val_schema_valid_count": 29
+  },
+  "historical_colab_t4_judge_agreement": {
+    "tickers_scored": 12,
+    "pearson_correlation": {
+      "grounding": {
+        "correlation": 0.335,
+        "p_value": 0.287
+      },
+      "completeness": {
+        "correlation": 0.498,
+        "p_value": 0.1
+      },
+      "clarity": {
+        "correlation": 0.541,
+        "p_value": 0.069
+      },
+      "overall": {
+        "correlation": 0.398,
+        "p_value": 0.201
+      }
+    },
+    "pct_within_1_point": {
+      "grounding": 75.0,
+      "completeness": 58.3,
+      "clarity": 50.0,
+      "overall": 58.3
+    },
+    "pct_within_2_points": {
+      "grounding": 91.7,
+      "completeness": 75.0,
+      "clarity": 91.7,
+      "overall": 83.3
+    },
+    "pct_both_flagged_issues": 100.0
+  }
+}
