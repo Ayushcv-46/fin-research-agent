@@ -6,14 +6,41 @@ const historyList = document.getElementById("history-list");
 const companySearch = document.getElementById("company-search");
 const companyResults = document.getElementById("company-results");
 const selectedCompany = document.getElementById("selected-company");
+const judgeModeSelect = document.getElementById("judge-mode");
+const allowJudgeFallbackInput = document.getElementById("allow-judge-fallback");
+const judgeCapabilityNote = document.getElementById("judge-capability-note");
 const API_BASE = window.location.port === "5500" ? "http://localhost:8000" : "";
 let selectedCompanyData = null;
 let searchTimer = null;
+let judgeCapabilities = null;
 
 function escapeHtml(value) {
   if (typeof value !== "string") return value ?? "";
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+}
+
+function sanitizeHtml(html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("script, iframe, object, embed, style, link, svg, math").forEach(el => el.remove());
+  doc.querySelectorAll("*").forEach(el => {
+    for (const attr of [...el.attributes]) {
+      const name = attr.name.toLowerCase();
+      if (name.startsWith("on")) {
+        el.removeAttribute(attr.name);
+      } else if (name === "href" || name === "src" || name === "xlink:href" || name === "formaction") {
+        try {
+          const parsed = new URL(attr.value, window.location.origin);
+          if (!["http:", "https:", "mailto:"].includes(parsed.protocol)) {
+            el.removeAttribute(attr.name);
+          }
+        } catch {
+          el.removeAttribute(attr.name);
+        }
+      }
+    }
+  });
+  return doc.body.innerHTML;
 }
 
 function relativeTime(iso) {
@@ -51,18 +78,34 @@ async function loadReport(id) {
     const response = await fetch(`${API_BASE}/reports/${id}`);
     if (!response.ok) throw new Error();
     const data = await response.json();
-    data.judge_score = null; // Historical DB does not persist detailed quality metadata.
     progressDiv.innerHTML = "";
     renderReport(data);
   } catch { alert("Could not load this report."); }
 }
 
+function renderQualitySection(data) {
+  const status = data.evaluation_status || "unknown";
+  const requested = data.requested_judge_mode || data.judge_mode || "unknown";
+  const backend = data.actual_judge_backend || "unknown";
+  const model = data.actual_model || "unknown";
+  const latency = typeof data.inference_latency_ms === "number" ? `${Math.round(data.inference_latency_ms)} ms` : "—";
+  const metaLine = `Requested: ${escapeHtml(requested)} · Backend: ${escapeHtml(backend)} · Model: ${escapeHtml(model)} · Status: ${escapeHtml(status)} · Latency: ${escapeHtml(latency)}`;
+  const fallbackLine = data.fallback_reason ? `<p><strong>Fallback disclosed:</strong> ${escapeHtml(data.fallback_reason)}</p>` : "";
+  const errorLine = data.evaluation_error ? `<p><strong>Detail:</strong> ${escapeHtml(data.evaluation_error)}</p>` : "";
+
+  if (data.judge_score && (status === "success" || status === "unknown")) {
+    const s = data.judge_score;
+    return `<details class="quality-details"><summary>Automated report quality checks (not an investment rating)</summary><p>Grounding ${s.grounding ?? "—"}/10 · Evidence coverage ${s.completeness ?? "—"}/10 · Clarity ${s.clarity ?? "—"}/10 · Overall ${s.overall ?? "—"}/10. These fallible model checks do not assess whether an investment is suitable.</p><p>${metaLine}</p>${fallbackLine}</details>`;
+  }
+  return `<details class="quality-details"><summary>Automated report quality checks (${escapeHtml(status)})</summary><p>No model-generated quality score is available for this report.</p><p>${metaLine}</p>${fallbackLine}${errorLine}</details>`;
+}
+
 function renderReport(data) {
   const report = data.final_report || "No report was generated.";
   const rendered = typeof marked !== "undefined" && marked.parse
-    ? marked.parse(report)
+    ? sanitizeHtml(marked.parse(report))
     : `<pre>${escapeHtml(report)}</pre>`;
-  const quality = data.judge_score ? `<details class="quality-details"><summary>Automated report quality checks (not an investment rating)</summary><p>Grounding ${data.judge_score.grounding ?? "—"}/10 · Evidence coverage ${data.judge_score.completeness ?? "—"}/10 · Clarity ${data.judge_score.clarity ?? "—"}/10. These fallible model checks do not assess whether an investment is suitable.</p></details>` : "";
+  const quality = renderQualitySection(data);
   const warnings = (data.data_warnings || []).map(item => `<li>${escapeHtml(item)}</li>`).join("");
   reportDiv.innerHTML = `
     <div class="card report-card">
@@ -89,7 +132,7 @@ const stageLabels = {
   report: "Preparing your company summary",
 };
 
-form.addEventListener("submit", event => {
+form.addEventListener("submit", async event => {
   event.preventDefault();
   if (!selectedCompanyData) { alert("Search for a company and select one of the suggestions."); companySearch.focus(); return; }
   const question = document.getElementById("question").value.trim();
@@ -100,9 +143,26 @@ form.addEventListener("submit", event => {
   reportDiv.innerHTML = "";
   const searchMode = document.getElementById("search-mode").value;
   const retrievalMode = document.getElementById("retrieval-mode").value;
+  const judgeMode = judgeModeSelect ? judgeModeSelect.value : "api";
+  const allowJudgeFallback = allowJudgeFallbackInput ? allowJudgeFallbackInput.checked : false;
   const langsmithTracing = document.getElementById("langsmith-tracing").checked;
+
+  if (judgeMode === "finetuned" && !allowJudgeFallback) {
+    await fetchJudgeCapabilities();
+    if (judgeCapabilities?.finetuned && !judgeCapabilities.finetuned.available) {
+      const row = document.createElement("div");
+      row.className = "error-step";
+      row.textContent = judgeCapabilities.finetuned.reason || "Fine-tuned Judge is unavailable in this environment.";
+      progressDiv.appendChild(row);
+      submitBtn.disabled = false;
+      submitBtn.classList.remove("loading");
+      return;
+    }
+  }
+
   const params = new URLSearchParams({ ticker: selectedCompanyData.ticker, company_name: selectedCompanyData.name,
-    question, judge_mode: "api", search_mode: searchMode, retrieval_mode: retrievalMode,
+    question, judge_mode: judgeMode, allow_judge_fallback: String(allowJudgeFallback),
+    search_mode: searchMode, retrieval_mode: retrievalMode,
     langsmith_tracing: String(langsmithTracing) });
   const source = new EventSource(`${API_BASE}/report/stream?${params}`);
   source.addEventListener("stage", event => {
@@ -114,7 +174,25 @@ form.addEventListener("submit", event => {
   });
   source.addEventListener("complete", event => {
     renderReport(JSON.parse(event.data));
-    fetchHistory();
+    async function fetchJudgeCapabilities() {
+  if (!judgeCapabilityNote) return;
+  try {
+    const response = await fetch(`${API_BASE}/judge/capabilities`);
+    if (!response.ok) return;
+    judgeCapabilities = await response.json();
+    const ft = judgeCapabilities.finetuned;
+    if (ft?.available) {
+      judgeCapabilityNote.textContent = `Fine-tuned Judge available (${ft.backend}: ${ft.model}).`;
+    } else {
+      judgeCapabilityNote.textContent = `Fine-tuned Judge unavailable: ${ft?.reason || "missing runtime"}`;
+    }
+  } catch {
+    judgeCapabilityNote.textContent = "";
+  }
+}
+
+fetchJudgeCapabilities();
+fetchHistory();
     source.close();
     submitBtn.disabled = false;
     submitBtn.classList.remove("loading");
@@ -169,4 +247,22 @@ document.querySelectorAll(".question-choice").forEach(button => button.addEventL
   else { input.value = ""; input.placeholder = "Type your question in plain language"; input.focus(); }
 }));
 
+async function fetchJudgeCapabilities() {
+  if (!judgeCapabilityNote) return;
+  try {
+    const response = await fetch(`${API_BASE}/judge/capabilities`);
+    if (!response.ok) return;
+    judgeCapabilities = await response.json();
+    const ft = judgeCapabilities.finetuned;
+    if (ft?.available) {
+      judgeCapabilityNote.textContent = `Fine-tuned Judge available (${ft.backend}: ${ft.model}).`;
+    } else {
+      judgeCapabilityNote.textContent = `Fine-tuned Judge unavailable: ${ft?.reason || "missing runtime"}`;
+    }
+  } catch {
+    judgeCapabilityNote.textContent = "";
+  }
+}
+
+fetchJudgeCapabilities();
 fetchHistory();

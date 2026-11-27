@@ -516,6 +516,18 @@
                   <label for="retrieval-mode">Search strategy</label>
                   <select id="retrieval-mode"><option value="fixed" selected>Standard</option><option value="adaptive">Try again if evidence is weak</option></select>
                 </div>
+                <div class="form-group">
+                  <label for="judge-mode">Quality evaluator</label>
+                  <select id="judge-mode"><option value="api" selected>Gemini API (default)</option><option value="finetuned">Fine-tuned Judge (Qwen2.5-3B LoRA)</option></select>
+                  <div id="judge-capability-note" class="question-help" style="margin-top:6px;margin-bottom:0;"></div>
+                </div>
+                <div class="developer-option">
+                  <input type="checkbox" id="allow-judge-fallback">
+                  <div>
+                    <label for="allow-judge-fallback">Allow fallback to Gemini API if fine-tuned Judge is unavailable</label>
+                    <p>Off by default. When enabled, discloses the fallback reason and actual model used.</p>
+                  </div>
+                </div>
                 <div class="developer-option">
                   <input type="checkbox" id="langsmith-tracing">
                   <div>
