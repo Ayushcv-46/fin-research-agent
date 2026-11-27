@@ -7,7 +7,14 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from data.cache import get_cached, set_cached
 from data.market_data import get_price_snapshot, get_fundamentals
-from data.edgar_fetcher import get_cik, get_latest_10k, get_latest_10k_record, clean_filing_text
+from data.edgar_fetcher import (
+    get_cik,
+    get_latest_10k,
+    get_latest_10k_metadata,
+    download_filing_html,
+    clean_filing_text,
+)
+import retrieval.vector_store as vector_store
 
 
 class GraphState(TypedDict, total=False):
@@ -56,28 +63,41 @@ def data_agent_node(state: dict) -> dict:
         state["market_data_as_of"] = market_data.get("as_of")
 
     # Fetch filing metadata first so the content cache and Chroma collection are
-    # keyed by accession rather than ticker. This prevents stale filings being mixed.
+    # keyed by accession rather than ticker. Reuse existing versioned indexes
+    # without downloading the multi-MB filing HTML.
     try:
         cik = get_cik(ticker)
         try:
-            record = get_latest_10k_record(cik)
-            filing_id = record["accession_number"]
+            meta = get_latest_10k_metadata(cik)
+            filing_id = meta["accession_number"]
+            html_loader = lambda: download_filing_html(meta["url"])
         except (AttributeError, NotImplementedError, RuntimeError):
-            # Compatibility path for existing integrations/tests that stub the
-            # original HTML-only fetch function.
+            # Compatibility path for tests/callers that stub get_latest_10k only.
             filing_id = "legacy"
-            record = {"html": get_latest_10k(cik), "accession_number": "legacy",
-                      "filing_date": None, "report_date": None, "form": "10-K", "url": None}
-        cache_key = f"filing:{ticker}:{filing_id}"
-        cached_filing = get_cached(cache_key)
-        if isinstance(cached_filing, dict):
-            filing_text = cached_filing["text"]
+            meta = {
+                "accession_number": "legacy",
+                "filing_date": None,
+                "report_date": None,
+                "form": "10-K",
+                "url": None,
+            }
+            html_loader = lambda: get_latest_10k(cik)
+
+        index_reused = filing_id != "legacy" and vector_store.collection_exists(ticker, filing_id)
+        if index_reused:
+            filing_text = None
         else:
-            filing_text = clean_filing_text(record["html"])
-            set_cached(cache_key, {"text": filing_text})
+            cache_key = f"filing:{ticker}:{filing_id}"
+            cached_filing = get_cached(cache_key)
+            if isinstance(cached_filing, dict):
+                filing_text = cached_filing["text"]
+            else:
+                filing_text = clean_filing_text(html_loader())
+                set_cached(cache_key, {"text": filing_text})
+
         state["filing_text"] = filing_text
         state["filing_id"] = filing_id
-        state["filing_metadata"] = {k: v for k, v in record.items() if k != "html"}
+        state["filing_metadata"] = {**meta, "index_reused": index_reused, "is_latest": True}
     except Exception as exc:
         warnings.append(f"SEC filing unavailable: {exc}")
         state["filing_text"] = None

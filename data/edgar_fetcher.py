@@ -1,5 +1,6 @@
 import requests
 from bs4 import BeautifulSoup
+from data.retry import retry_with_backoff
 
 HEADERS = {"User-Agent": "Ayush REVA University Research Project ayush@ayush4sringeri.com"}
 
@@ -7,6 +8,14 @@ HEADERS = {"User-Agent": "Ayush REVA University Research Project ayush@ayush4sri
 TICKER_OVERRIDES = {
     "XOM": "0000034088"
 }
+
+
+def _sec_get(url: str) -> requests.Response:
+    def _do() -> requests.Response:
+        resp = requests.get(url, headers=HEADERS, timeout=30)
+        resp.raise_for_status()
+        return resp
+    return retry_with_backoff(_do, max_attempts=3, base_delay=0.5)
 
 
 def get_cik(ticker: str) -> str:
@@ -18,9 +27,8 @@ def get_cik(ticker: str) -> str:
 
     url = "https://www.sec.gov/files/company_tickers.json"
     print(f"[get_cik] Fetching CIK mapping from {url}")
-    resp = requests.get(url, headers=HEADERS, timeout=30)
+    resp = _sec_get(url)
     print(f"[get_cik] Status code: {resp.status_code}")
-    resp.raise_for_status()
     data = resp.json()
 
     print(f"[get_cik] Looking up ticker: {ticker}")
@@ -34,18 +42,20 @@ def get_cik(ticker: str) -> str:
     raise ValueError(f"Ticker {ticker} not found in EDGAR mapping")
 
 
-def get_latest_10k_record(cik: str) -> dict:
+def get_latest_10k_metadata(cik: str) -> dict:
+    """Fetch SEC submissions metadata for the latest 10-K without downloading the filing HTML."""
     url = f"https://data.sec.gov/submissions/CIK{cik}.json"
     print(f"[get_latest_10k] Fetching submissions for CIK {cik} from {url}")
-    resp = requests.get(url, headers=HEADERS, timeout=30)
+    resp = _sec_get(url)
     print(f"[get_latest_10k] Status code: {resp.status_code}")
-    resp.raise_for_status()
     data = resp.json()
 
     recent = data["filings"]["recent"]
     forms = recent["form"]
     accessions = recent["accessionNumber"]
     docs = recent["primaryDocument"]
+    filing_dates = recent.get("filingDate", [])
+    report_dates = recent.get("reportDate", [])
     print(f"[get_latest_10k] Found {len(forms)} recent filings in metadata")
 
     for i, form in enumerate(forms):
@@ -57,15 +67,7 @@ def get_latest_10k_record(cik: str) -> dict:
                 f"{cik_int}/{accession_no_dash}/{docs[i]}"
             )
             print(f"[get_latest_10k] Found 10-K at index {i}. Accession: {accessions[i]}, Document: {docs[i]}")
-            print(f"[get_latest_10k] Fetching filing content from {doc_url}")
-            filing_resp = requests.get(doc_url, headers=HEADERS, timeout=30)
-            print(f"[get_latest_10k] Status code: {filing_resp.status_code}")
-            filing_resp.raise_for_status()
-            print(f"[get_latest_10k] Successfully fetched filing text ({len(filing_resp.text)} chars)")
-            filing_dates = recent.get("filingDate", [])
-            report_dates = recent.get("reportDate", [])
             return {
-                "html": filing_resp.text,
                 "accession_number": accessions[i],
                 "filing_date": filing_dates[i] if i < len(filing_dates) else None,
                 "report_date": report_dates[i] if i < len(report_dates) else None,
@@ -75,6 +77,20 @@ def get_latest_10k_record(cik: str) -> dict:
 
     print("[get_latest_10k] No 10-K found in recent filings")
     raise ValueError("No 10-K found in recent filings")
+
+
+def download_filing_html(doc_url: str) -> str:
+    """Download the raw 10-K filing HTML from SEC EDGAR."""
+    print(f"[get_latest_10k] Fetching filing content from {doc_url}")
+    filing_resp = _sec_get(doc_url)
+    print(f"[get_latest_10k] Status code: {filing_resp.status_code}")
+    print(f"[get_latest_10k] Successfully fetched filing text ({len(filing_resp.text)} chars)")
+    return filing_resp.text
+
+
+def get_latest_10k_record(cik: str) -> dict:
+    meta = get_latest_10k_metadata(cik)
+    return {**meta, "html": download_filing_html(meta["url"])}
 
 
 def get_latest_10k(cik: str) -> str:
