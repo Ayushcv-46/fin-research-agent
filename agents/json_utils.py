@@ -18,10 +18,20 @@ def extract_json_str(text: str) -> str:
         cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
         cleaned = re.sub(r"\s*```$", "", cleaned).strip()
 
-    # Match the outermost JSON object
-    match = re.search(r"\{.*\}", cleaned, re.DOTALL)
-    if match:
-        return match.group(0)
+    # Preserve top-level arrays so the dict check rejects non-object JSON
+    if cleaned.startswith("["):
+        return cleaned
+
+    # Extract the first complete JSON object so trailing text/objects do not break parsing
+    start = cleaned.find("{")
+    if start != -1:
+        try:
+            _, end = json.JSONDecoder().raw_decode(cleaned, start)
+            return cleaned[start:end]
+        except json.JSONDecodeError:
+            match = re.search(r"\{.*\}", cleaned, re.DOTALL)
+            if match:
+                return match.group(0)
 
     return cleaned
 
