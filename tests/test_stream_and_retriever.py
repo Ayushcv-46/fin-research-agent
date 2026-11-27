@@ -33,7 +33,9 @@ def test_streamed_accumulation_matches_invoke():
          patch("agents.data_agent.get_price_snapshot", return_value={"price": 200.0}), \
          patch("agents.data_agent.get_fundamentals", return_value={"pe_ratio": 25}), \
          patch("agents.data_agent.get_cik", return_value="0000320193"), \
-         patch("agents.data_agent.get_latest_10k_record", return_value={"html": "<html>10-K text</html>", "accession_number": "test-accession", "filing_date": "2026-01-01", "report_date": "2025-09-30", "form": "10-K", "url": "https://sec.test/filing"}), \
+         patch("agents.data_agent.get_latest_10k_metadata", return_value={"accession_number": "test-accession", "filing_date": "2026-01-01", "report_date": "2025-09-30", "form": "10-K", "url": "https://sec.test/filing"}), \
+         patch("agents.data_agent.download_filing_html", return_value="<html>10-K text</html>"), \
+         patch("agents.data_agent.vector_store.collection_exists", return_value=False), \
          patch("agents.data_agent.get_latest_10k", return_value="<html>10-K text</html>"), \
          patch("agents.data_agent.clean_filing_text", return_value="cleaned text"), \
          patch("agents.retriever_agent.vector_store._client") as mock_client, \
@@ -57,7 +59,9 @@ def test_streamed_accumulation_matches_invoke():
         # 2. Synchronous invoke
         invoke_state = graph.invoke(initial_state)
 
-        # Assert equivalence
+        # Assert equivalence (excluding wall-clock inference latency)
+        assert isinstance(stream_state.pop("inference_latency_ms"), float)
+        assert isinstance(invoke_state.pop("inference_latency_ms"), float)
         assert stream_state == invoke_state
         assert stream_state["ticker"] == "AAPL"
         assert stream_state["judge_score"]["overall"] == 9
