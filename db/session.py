@@ -1,7 +1,7 @@
 # Database session management
+from contextlib import contextmanager
 import os
-from sqlalchemy import create_engine
-from sqlalchemy import text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import sessionmaker
 from db.models import Base
 
@@ -21,14 +21,52 @@ engine = create_engine(
     DATABASE_URL,
     connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {},
 )
+
+if DATABASE_URL.startswith("sqlite"):
+    @event.listens_for(engine, "connect")
+    def _set_sqlite_pragmas(dbapi_connection, _connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA synchronous=NORMAL")
+        cursor.execute("PRAGMA busy_timeout=5000")
+        cursor.close()
+
 Base.metadata.create_all(engine)
 
-# Additive SQLite migration for the company-name field; existing report history
+# Additive SQLite migration for new columns; existing report history
 # remains readable when users upgrade the local app/container.
+_MIGRATION_COLUMNS = {
+    "company_name": "VARCHAR",
+    "requested_judge_mode": "VARCHAR",
+    "actual_judge_backend": "VARCHAR",
+    "actual_model": "VARCHAR",
+    "evaluation_status": "VARCHAR",
+    "inference_latency_ms": "FLOAT",
+    "fallback_reason": "VARCHAR",
+    "evaluation_error": "VARCHAR",
+    "flagged_issues": "VARCHAR",
+}
+
 if DATABASE_URL.startswith("sqlite"):
     with engine.begin() as connection:
         columns = connection.execute(text("PRAGMA table_info(reports)")).fetchall()
-        if columns and "company_name" not in {column[1] for column in columns}:
-            connection.execute(text("ALTER TABLE reports ADD COLUMN company_name VARCHAR"))
+        if columns:
+            existing = {column[1] for column in columns}
+            for col_name, col_type in _MIGRATION_COLUMNS.items():
+                if col_name not in existing:
+                    connection.execute(text(f"ALTER TABLE reports ADD COLUMN {col_name} {col_type}"))
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+@contextmanager
+def get_db_session():
+    """Yield a SQLAlchemy session with automatic rollback on error and guaranteed close."""
+    session = SessionLocal()
+    try:
+        yield session
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
