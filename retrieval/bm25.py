@@ -14,18 +14,27 @@ def bm25_scores(query: str, documents: list[str], k1: float = 1.5, b: float = 0.
     tokenized = [tokenize(document) for document in documents]
     if not query_terms or not tokenized:
         return [0.0] * len(documents)
+
+    num_docs = len(documents)
     lengths = [len(document) for document in tokenized]
     avg_length = sum(lengths) / max(len(lengths), 1)
     frequencies = [Counter(document) for document in tokenized]
+
+    # Precompute document frequency and IDF once per unique query term.
+    unique_terms = set(query_terms)
+    idf_map = {}
+    for term in unique_terms:
+        df = sum(1 for item in frequencies if term in item)
+        idf_map[term] = math.log(1 + (num_docs - df + 0.5) / (df + 0.5))
+
     scores = []
     for terms, length in zip(frequencies, lengths):
         score = 0.0
+        norm = k1 * (1 - b + b * length / (avg_length or 1))
         for term in query_terms:
-            df = sum(term in item for item in frequencies)
-            idf = math.log(1 + (len(documents) - df + 0.5) / (df + 0.5))
             tf = terms[term]
-            denominator = tf + k1 * (1 - b + b * length / (avg_length or 1))
-            score += idf * tf * (k1 + 1) / denominator if tf else 0.0
+            if tf:
+                score += idf_map[term] * tf * (k1 + 1) / (tf + norm)
         scores.append(score)
     return scores
 
