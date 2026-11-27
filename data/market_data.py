@@ -2,6 +2,23 @@
 
 import yfinance as yf
 import time
+from data.retry import is_transient_http_error, retry_with_backoff
+
+try:
+    from yfinance.exceptions import YFRateLimitError
+except ImportError:
+    YFRateLimitError = ()
+
+
+def _fetch_yf_info(ticker: str) -> dict:
+    def _do() -> dict:
+        return yf.Ticker(ticker).info
+    return retry_with_backoff(
+        _do,
+        max_attempts=3,
+        base_delay=0.5,
+        should_retry=lambda exc: isinstance(exc, (TimeoutError, ConnectionError, OSError)) or (YFRateLimitError and isinstance(exc, YFRateLimitError)) or is_transient_http_error(exc),
+    )
 
 
 def get_price_snapshot(ticker: str) -> dict:
@@ -10,8 +27,7 @@ def get_price_snapshot(ticker: str) -> dict:
     Returns a dict with None values (not a crash) if data is missing.
     """
     try:
-        stock = yf.Ticker(ticker)
-        info = stock.info
+        info = _fetch_yf_info(ticker)
 
         return {
             "ticker": ticker,
@@ -37,8 +53,7 @@ def get_fundamentals(ticker: str) -> dict:
     Returns key fundamentals: P/E ratio, market cap, revenue, EPS.
     """
     try:
-        stock = yf.Ticker(ticker)
-        info = stock.info
+        info = _fetch_yf_info(ticker)
 
         return {
             "ticker": ticker,
