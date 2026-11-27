@@ -17,6 +17,11 @@ services:
       # Persist Chroma filing indexes across container rebuilds
       - chroma_data:/app/chroma_db
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
 
 volumes:
   sqlite_data:
