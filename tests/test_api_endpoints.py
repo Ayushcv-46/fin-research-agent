@@ -1,6 +1,7 @@
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 
+from agents.llm_client import LLM_BACKEND, LLM_MODEL
 from app.main import app
 
 client = TestClient(app)
@@ -40,6 +41,8 @@ def test_report_endpoint_excludes_filing_text():
     assert data["judge_score"] == {"overall": 10}
     assert data["retry_count"] == 0
     assert data["search_mode"] == "hybrid"
+    assert data["llm_backend"] == LLM_BACKEND
+    assert data["llm_model"] == LLM_MODEL
 
 
 def test_invalid_judge_mode_returns_422_post():
@@ -76,6 +79,8 @@ def test_judge_capabilities_endpoint():
     assert resp.status_code == 200
     data = resp.json()
     assert data["api"]["available"] is True
+    assert data["api"]["backend"] == LLM_BACKEND
+    assert data["api"]["model"] == LLM_MODEL
     assert data["finetuned"]["available"] is False
 
 

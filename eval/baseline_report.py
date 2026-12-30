@@ -60,7 +60,7 @@ def main():
             {
                 "ticker": r["ticker"],
                 "status": r["status"],
-                "judge_overall": r.get("judge_score", {}).get("overall") if r["status"] == "success" else None,
+                "judge_overall": (r.get("judge_score") or {}).get("overall") if r["status"] == "success" else None,
                 "retry_count": r.get("retry_count"),
                 "latency": r.get("latency"),
                 "cost_estimate": r.get("cost_estimate"),

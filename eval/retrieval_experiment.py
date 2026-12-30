@@ -2,7 +2,9 @@ import os
 import json
 import time
 from pathlib import Path
+from urllib.parse import quote
 from agents.graph import build_graph
+from agents.llm_client import LLM_BACKEND, LLM_MODEL
 from eval.ragas_eval import run_ragas_evaluation
 
 os.environ["SKIP_JUDGE"] = "true"
@@ -19,7 +21,8 @@ TICKERS = [
     "PFE", "DIS", "XOM"            # mid-size, retry
 ]
 
-RESULTS_PATH = Path("results/retrieval_comparison.json")
+RESULTS_PATH = Path("results") / f"retrieval_comparison-{LLM_BACKEND}-{quote(LLM_MODEL, safe='')}.json"
+print(f"Writing results to {RESULTS_PATH}")
 RESULTS_PATH.parent.mkdir(exist_ok=True)
 
 if RESULTS_PATH.exists():
@@ -30,6 +33,7 @@ else:
 
 already_done = {
     (r["ticker"], r["mode"]) for r in data["results"]
+    if (r.get("llm_backend"), r.get("llm_model")) == (LLM_BACKEND, LLM_MODEL)
 }
 
 for mode in ["fixed", "adaptive"]:
@@ -45,6 +49,8 @@ for mode in ["fixed", "adaptive"]:
         entry = {
             "ticker": ticker,
             "mode": mode,
+            "llm_backend": LLM_BACKEND,
+            "llm_model": LLM_MODEL,
             "faithfulness": None,
             "answer_relevancy": None,
             "retry_count": None
@@ -74,7 +80,7 @@ for mode in ["fixed", "adaptive"]:
         print(f"  Done {ticker} ({mode}): faithfulness={entry['faithfulness']}, retries={entry['retry_count']}")
 
         # Cooldown between tickers to avoid hitting API rate limits
-        print(f"  Waiting 30s before next ticker...")
+        print("  Waiting 30s before next ticker...")
         time.sleep(30)
 
-print("\nExperiment complete. Run eval/summarize_retrieval.py to see summary stats.")
+print(f"\nExperiment complete. Run python -m eval.summarize_retrieval {RESULTS_PATH} for summary stats.")

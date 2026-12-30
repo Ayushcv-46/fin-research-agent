@@ -1,10 +1,11 @@
+import argparse
 import json
 from pathlib import Path
 
 RESULTS_PATH = Path("results/retrieval_comparison.json")
 
-def compute_summary():
-    with open(RESULTS_PATH) as f:
+def compute_summary(path=RESULTS_PATH):
+    with open(path) as f:
         data = json.load(f)
 
     entries = data.get("results", [])
@@ -45,7 +46,7 @@ def compute_summary():
         }
 
     data["summary"] = summary
-    with open(RESULTS_PATH, "w") as f:
+    with open(path, "w") as f:
         json.dump(data, f, indent=2)
 
     print("\n=== Retrieval Experiment Summary ===")
@@ -55,4 +56,6 @@ def compute_summary():
             print(f"  {k}: {v}")
 
 if __name__ == "__main__":
-    compute_summary()
+    parser = argparse.ArgumentParser(description="Summarize one retrieval experiment.")
+    parser.add_argument("path", type=Path, nargs="?", default=RESULTS_PATH)
+    compute_summary(parser.parse_args().path)

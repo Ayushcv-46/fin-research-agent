@@ -9,7 +9,7 @@ import httpx
 from pydantic import BaseModel, Field
 
 from agents.json_utils import invoke_json, parse_and_validate_json
-from agents.llm_client import GEMINI_MODEL, llm
+from agents.llm_client import LLM_BACKEND, LLM_MODEL, llm
 from agents.prompts.judge_prompt import build_judge_prompt, format_finetuned_judge_prompt
 
 logger = logging.getLogger(__name__)
@@ -291,8 +291,8 @@ Please output ONLY a valid JSON object matching the following structure exactly.
         return {
             "judge_score": validated_score.model_dump(),
             "requested_judge_mode": requested_mode,
-            "actual_judge_backend": "api",
-            "actual_model": GEMINI_MODEL,
+            "actual_judge_backend": LLM_BACKEND,
+            "actual_model": LLM_MODEL,
             "evaluation_status": "success",
             "inference_latency_ms": latency_ms,
             "fallback_reason": fallback_reason,
@@ -304,8 +304,8 @@ Please output ONLY a valid JSON object matching the following structure exactly.
         return {
             "judge_score": None,
             "requested_judge_mode": requested_mode,
-            "actual_judge_backend": "api",
-            "actual_model": GEMINI_MODEL,
+            "actual_judge_backend": LLM_BACKEND,
+            "actual_model": LLM_MODEL,
             "evaluation_status": "failed",
             "inference_latency_ms": latency_ms,
             "fallback_reason": fallback_reason,

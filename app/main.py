@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 
 from agents.graph import build_graph
 from agents.judge_agent import detect_finetuned_capabilities
-from agents.llm_client import GEMINI_MODEL
+from agents.llm_client import LLM_BACKEND, LLM_MODEL
 from app.schemas import ReportRequest
 from data.retry import retry_with_backoff, sanitize_untrusted_text
 from db.health import check_db_connection
@@ -202,6 +202,8 @@ def build_ui_payload(state: dict) -> dict:
         "confidence_label": state.get("confidence_label"),
         "confidence_reasoning": state.get("confidence_reasoning"),
         "retry_count": state.get("retry_count", 0),
+        "llm_backend": LLM_BACKEND,
+        "llm_model": LLM_MODEL,
         "judge_mode": state.get("judge_mode", "api"),
         "requested_judge_mode": state.get("requested_judge_mode", state.get("judge_mode", "api")),
         "actual_judge_backend": state.get("actual_judge_backend", "unknown"),
@@ -251,8 +253,8 @@ def judge_capabilities():
     return {
         "api": {
             "available": True,
-            "backend": "api",
-            "model": GEMINI_MODEL,
+            "backend": LLM_BACKEND,
+            "model": LLM_MODEL,
             "reason": None,
         },
         "finetuned": detect_finetuned_capabilities(),

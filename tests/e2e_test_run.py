@@ -46,12 +46,22 @@ def run_single_test(graph, ticker: str) -> dict:
 @pytest.mark.live
 def test_e2e_pipeline_single_ticker():
     """Live integration test against live APIs for a single ticker (AAPL)."""
-    graph = build_graph()
-    outcome = run_single_test(graph, "AAPL")
-    assert outcome["status"] == "success", f"Pipeline crashed: {outcome['error']}"
-    assert outcome["final_report"] is not None and len(outcome["final_report"]) > 50
-    assert outcome["judge_score"] is not None
-    assert outcome["judge_score"].get("overall", 0) > 0
+    from agents.llm_client import LLM_BACKEND, LLM_MODEL
+
+    assert LLM_MODEL != "mock-1", "A real model is required for report verification."
+    question = "What are the main risks to Apple's growth, according to its latest annual filing?"
+    state = build_graph().invoke({
+        "ticker": "AAPL", "question": question, "current_query": question,
+        "judge_mode": "api", "retrieval_mode": "fixed", "search_mode": "hybrid",
+    })
+    assert state.get("retrieved_chunks"), "The test requires real filing evidence."
+    draft = state["report_draft"]
+    assert draft["overview"] and draft["summary"] and draft["citations"]
+    assert len(state["final_report"]) > 50
+    assert state["evaluation_status"] == "success"
+    assert state["actual_judge_backend"] == LLM_BACKEND
+    assert state["actual_model"] == LLM_MODEL
+    assert state["judge_score"]["overall"] > 0
 
 
 def main():
