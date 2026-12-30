@@ -9,6 +9,9 @@ services:
     env_file:
       - .env
     environment:
+      # Inside this container, reach the separately published ModelMux host port.
+      # MODELMUX_DOCKER_BASE_URL optionally overrides this Compose-only default.
+      - MODELMUX_BASE_URL=${MODELMUX_DOCKER_BASE_URL:-http://host.docker.internal:8080/v1}
       # Direct SQLite database into the mounted volume path
       - DATABASE_URL=sqlite:////app/data_storage/app.db
     volumes:

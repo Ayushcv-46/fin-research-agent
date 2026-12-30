@@ -1,5 +1,6 @@
 from unittest.mock import patch, MagicMock
 import pytest
+from agents.llm_client import LLM_BACKEND
 from agents.judge_agent import (
     judge_agent_node,
     detect_finetuned_capabilities,
@@ -176,7 +177,7 @@ def test_finetuned_explicit_fallback_discloses_backend_and_reason():
 
     assert result["evaluation_status"] == "success"
     assert result["requested_judge_mode"] == "finetuned"
-    assert result["actual_judge_backend"] == "api"
+    assert result["actual_judge_backend"] == LLM_BACKEND
     assert result["fallback_reason"] == "No CUDA"
 
 

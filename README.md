@@ -48,7 +48,7 @@ flowchart LR
 | **Data** | Fetches SEC 10-K metadata first (skips HTML download if versioned Chroma index exists) and `yfinance` snapshot (24h atomic cache). |
 | **Retriever** | Chunks (220 tokens, section/table-aware), embeds (`all-MiniLM-L6-v2`), and queries ChromaDB via `dense`, `bm25`, or `hybrid` RRF. |
 | **Analyst** | Generates structured `overview`, `bull_points`, `bear_points`, `summary`, and `citations` validated against retrieved sections. |
-| **Judge** | Scores grounding, completeness, clarity, and overall (0–10) using Gemini API or fine-tuned Qwen2.5-3B LoRA; discloses backend and latency. |
+| **Judge** | Scores grounding, completeness, clarity, and overall (0–10) using the configured API backend or fine-tuned Qwen2.5-3B LoRA; discloses backend and latency. |
 | **Report** | Renders Markdown report with market snapshot, HTML-escaped evidence excerpts, and insufficient-evidence warnings when applicable. |
 
 ## API
@@ -71,7 +71,7 @@ cd fin-research-agent
 python -m venv .venv
 # PowerShell: .venv\Scripts\Activate.ps1  |  Linux/macOS: source .venv/bin/activate
 python -m pip install -r requirements.txt -r requirements-dev.txt
-cp .env.example .env   # Set GEMINI_API_KEY
+cp .env.example .env   # Set GEMINI_API_KEY for the default direct Gemini backend
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
@@ -88,8 +88,13 @@ curl http://localhost:8000/health
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `GEMINI_API_KEY` | Required Gemini API key for Analyst, Scorer, and API Judge. | — |
-| `GEMINI_MODEL` | Gemini model ID. | `gemini-3.5-flash-lite` |
+| `LLM_BACKEND` | Shared chat backend for the Analyst, query reformulation, API Judge and RAGAS. | `gemini` |
+| `GEMINI_API_KEY` | Required for direct Gemini. | Unset |
+| `GEMINI_MODEL` | Direct Gemini model ID. | `gemini-3.5-flash-lite` |
+| `MODELMUX_API_KEY` | Dedicated tenant key, required for `LLM_BACKEND=modelmux`. | Unset |
+| `MODELMUX_BASE_URL` | Host-run gateway API base URL ending in `/v1`. | `http://localhost:8080/v1` |
+| `MODELMUX_MODEL` | Model ID configured in the gateway, required for `LLM_BACKEND=modelmux`. | Unset |
+| `MODELMUX_DOCKER_BASE_URL` | Optional Compose-only gateway URL override. | `http://host.docker.internal:8080/v1` |
 | `JUDGE_MODE` | Default Judge (`api` or `finetuned`). | `api` |
 | `FINETUNED_INFERENCE_URL` | Optional remote OpenAI-compatible `/v1/completions` GPU endpoint. | Unset |
 | `FINETUNED_ALLOW_CPU` / `FINETUNED_BASE_MODEL` | Opt-in CPU PEFT with non-4bit base model (`Qwen/Qwen2.5-3B-Instruct`). | `false` |
@@ -97,6 +102,42 @@ curl http://localhost:8000/health
 | `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW_SECONDS` | Per-IP rate limit on `/report` and `/report/stream`. | `20` / `60` |
 | `MAX_REQUEST_BYTES` | Maximum POST/PUT/PATCH body size in bytes. | `65536` |
 | `HF_HUB_OFFLINE` | Set `1` to skip HuggingFace hub checks when models are cached locally. | Unset |
+
+### ModelMux gateway setup on Windows
+
+Use a ModelMux checkout that includes `POST /v1/chat/completions`. In the ModelMux folder, configure that application's own `.env` with `CONFIG_PATH=config.yaml` and credentials for the upstream model you want to use. The default Mock configuration is useful for a connectivity check. Use a configured real provider for research.
+
+```powershell
+Set-Location C:/Users/ayushcv/Desktop/modelmux
+docker compose up -d --build
+docker compose exec app python scripts/create_api_key.py --name fin-research-agent --tenant fin-research-agent --rate-limit 60
+```
+
+Copy the generated key into the **agent's** `.env`. Leave your upstream provider keys in ModelMux when running in gateway mode. Keep both `.env` files out of Git.
+
+```dotenv
+LLM_BACKEND=modelmux
+MODELMUX_API_KEY=<your dedicated ModelMux tenant key>
+MODELMUX_BASE_URL=http://localhost:8080/v1
+MODELMUX_MODEL=gemini-3.5-flash-lite
+```
+
+Launch the agent from its own folder using the local Uvicorn command above, or run `docker compose up -d --build` for the agent's Docker stack. On Docker Desktop for Windows, the agent Compose file defaults to `http://host.docker.internal:8080/v1` to reach the separately published ModelMux port. Set `MODELMUX_DOCKER_BASE_URL` in the agent's `.env` if Compose needs a different URL. Restart local processes or recreate containers after changing backend settings.
+
+`ChatOpenAI` sends plain text through Chat Completions with streaming and the Responses API disabled. The agent still streams its own progress events to the browser. Gateway calls omit `top_p`, allow 45 seconds per request for the standard 30-second upstream budget, and give ModelMux sole control of network retries. A JSON repair prompt remains a separate model call when content fails validation. RAGAS requests multiple samples as separate single-choice calls, with one transport attempt per generation batch.
+
+New report responses identify the configured `llm_backend` and `llm_model`. API Judge records identify the selected backend and configured model, and fine-tuned Judge records retain their own metadata. RAGAS scores carry the configured chat backend and model. The retrieval experiment saves each backend and model to its own results file.
+
+```powershell
+Set-Location C:/Users/ayushcv/Desktop/fin-research-agent
+Invoke-RestMethod http://localhost:8000/judge/capabilities
+python -m pytest -m live -q tests/e2e_test_run.py::test_e2e_pipeline_single_ticker
+# Or test the running agent container
+$body = @{ticker="AAPL"; question="What risks to growth does Apple discuss in its 10-K?"; judge_mode="api"} | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:8000/report -ContentType "application/json" -Body $body
+```
+
+The live test requires SEC filing access, a Hugging Face embedding model available locally or for download, and a working real LLM. `mock-1` returns canned text and cannot produce the Analyst and Judge JSON needed for a financial report.
 
 ## Benchmarks
 
@@ -112,7 +153,7 @@ curl http://localhost:8000/health
 ## Tests
 
 ```bash
-python -m pytest -q                 # 79 offline unit/integration/concurrency/security tests
+python -m pytest -q                # Offline unit and integration tests
 python -m pytest -m live -q         # Opt-in live SEC/Gemini/remote-Judge tests
 ```
 
